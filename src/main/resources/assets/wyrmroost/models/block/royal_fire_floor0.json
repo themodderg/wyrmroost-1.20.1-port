@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/template_fire_floor",
+  "textures": {
+    "fire": "wyrmroost:block/royal_fire_0"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "category": "food",
+  "cookingtime": 650,
+  "experience": 0.35,
+  "ingredient": {
+    "item": "wyrmroost:raw_lowtier_meat"
+  },
+  "result": "wyrmroost:cooked_lowtier_meat"
+}

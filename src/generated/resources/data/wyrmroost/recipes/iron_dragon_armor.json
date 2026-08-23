@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "#": {
+      "item": "minecraft:iron_block"
+    },
+    "X": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "pattern": [
+    "X# ",
+    "X #",
+    " X "
+  ],
+  "result": {
+    "item": "wyrmroost:iron_dragon_armor"
+  },
+  "show_notification": true
+}

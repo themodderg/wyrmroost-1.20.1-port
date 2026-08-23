@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "category": "food",
+  "cookingtime": 700,
+  "experience": 0.35,
+  "ingredient": {
+    "item": "wyrmroost:desert_wyrm"
+  },
+  "result": "wyrmroost:cooked_desertwyrm"
+}

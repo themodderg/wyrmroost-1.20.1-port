@@ -1,0 +1,24 @@
+{
+  "remove": [
+    "minecraft:skeleton_horse",
+    "minecraft:zombie_horse"
+  ],
+  "values": [
+    "#minecraft:raiders",
+    "minecraft:zombie",
+    "minecraft:zombie_villager",
+    "minecraft:husk",
+    "minecraft:drowned",
+    "minecraft:zombified_piglin",
+    "minecraft:zoglin",
+    "minecraft:skeleton",
+    "minecraft:stray",
+    "minecraft:wither_skeleton",
+    "minecraft:wither",
+    "minecraft:phantom",
+    "minecraft:spider",
+    "minecraft:cave_spider",
+    "minecraft:silverfish",
+    "minecraft:endermite"
+  ]
+}

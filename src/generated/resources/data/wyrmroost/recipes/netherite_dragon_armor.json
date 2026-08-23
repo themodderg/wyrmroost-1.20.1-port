@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "#": {
+      "item": "minecraft:netherite_block"
+    },
+    "X": {
+      "item": "minecraft:netherite_ingot"
+    }
+  },
+  "pattern": [
+    "X# ",
+    "X #",
+    " X "
+  ],
+  "result": {
+    "item": "wyrmroost:netherite_dragon_armor"
+  },
+  "show_notification": true
+}

@@ -1,0 +1,258 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'idea'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+
+    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            property 'forge.enabledGameTestNamespaces', mod_id
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            property 'forge.enabledGameTestNamespaces', mod_id
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        data {
+            workingDirectory project.file('run-data')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+
+            // Specify the modid for data generation, where to output the resulting resource, and where to look for existing resources.
+            args '--mod', mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+repositories {
+    mavenLocal()
+    maven {
+        // Jade (the WAILA/tooltip mod) publishes its releases here.
+        name = "modrinth"
+        url = "https://api.modrinth.com/maven"
+        content {
+            includeGroup "maven.modrinth"
+        }
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Required so @Mixin/@Inject targets get a proper refmap against SRG names in production.
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    // Jade compat - optional at runtime, discovered via @WailaPlugin annotation scan.
+    compileOnly fg.deobf("maven.modrinth:jade:xJQHCmWJ")
+}
+
+// Client-side dev/test QoL mods (JEI, Xaero's Minimap), not a real dependency of the mod.
+repositories {
+    maven {
+        url "https://cursemaven.com"
+        content {
+            includeGroup "curse.maven"
+        }
+    }
+}
+
+dependencies {
+    implementation fg.deobf("curse.maven:Xaeros-263420:4812568")
+    implementation fg.deobf("curse.maven:jei-238222:7391695")
+}
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [minecraft_version      : minecraft_version,
+                             minecraft_version_range: minecraft_version_range,
+                             forge_version          : forge_version,
+                             forge_version_range    : forge_version_range,
+                             loader_version_range   : loader_version_range,
+                             mod_id                 : mod_id,
+                             mod_name               : mod_name,
+                             mod_license            : mod_license,
+                             mod_version            : mod_version,
+                             mod_authors            : mod_authors,
+                             mod_description        : mod_description]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+
+sourceSets.main.resources.srcDir generateModMetadata
+
+// Guards against NeoForge-schema leftovers in mods.toml (this port started as a NeoForge
+// codebase). Runs against the rendered mods.toml, not the template.
+def validateModsToml = tasks.register("validateModsToml") {
+    dependsOn generateModMetadata
+    def renderedToml = file("build/generated/sources/modMetadata/META-INF/mods.toml")
+    def atCfg = file("src/main/resources/META-INF/accesstransformer.cfg")
+    inputs.file renderedToml
+    outputs.upToDateWhen { true }
+    doLast {
+        def text = renderedToml.text
+        def forbidden = [
+                (java.util.regex.Pattern.compile('(?m)^\\s*\\[\\[accessTransformers]]'))
+                        : "NeoForge-style '[[accessTransformers]]' table array - Forge 1.20.1 wants a plain array: accessTransformers = [\"META-INF/accesstransformer.cfg\"]",
+                (java.util.regex.Pattern.compile('type\\s*=\\s*"required"'))
+                        : "NeoForge-style dependency 'type = \"required\"' - Forge 1.20.1 wants 'mandatory = true'",
+                (java.util.regex.Pattern.compile('net\\.neoforged'))
+                        : "leftover net.neoforged reference in mods.toml",
+        ]
+        forbidden.each { pattern, message ->
+            if (pattern.matcher(text).find()) {
+                throw new GradleException("validateModsToml: ${message}\n  in ${renderedToml}")
+            }
+        }
+        def atDeclared = java.util.regex.Pattern.compile('(?m)^\\s*accessTransformers\\s*=\\s*\\[.*accesstransformer\\.cfg.*]')
+        if (atCfg.exists() && !atDeclared.matcher(text).find()) {
+            throw new GradleException("validateModsToml: src/main/resources/META-INF/accesstransformer.cfg " +
+                    "exists but mods.toml has no matching 'accessTransformers = [...]' entry pointing at it - " +
+                    "AT-widened fields will silently stay inaccessible on a real launch.\n  in ${renderedToml}")
+        }
+    }
+}
+tasks.named('processResources').configure { dependsOn validateModsToml }
+tasks.named('check').configure { dependsOn validateModsToml }
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs.addAll(['-Xmaxerrs', '2000'])
+}
+
+def mixinRefMapFile = file("${buildDir}/resources/main/${mod_id}.refmap.json")
+tasks.named('compileJava').configure {
+    dependsOn 'createMcpToSrg'
+    options.compilerArgs.addAll([
+            "-AmappingTypes=tsrg",
+            "-AreobfTsrgFile=${file('build/createMcpToSrg/output.tsrg').absolutePath}",
+            "-AoutRefMapFile=${mixinRefMapFile.absolutePath}"
+    ])
+    // Declared as an output so Gradle's build cache tracks the refmap correctly.
+    outputs.file(mixinRefMapFile)
+}
+
+// Dev runs use Mojang-named classes directly, so the refmap (SRG-targeted) needs remapping
+// back for local testing; production launches consume the refmap as-is.
+minecraft.runs.configureEach {
+    property 'mixin.env.remapRefMap', 'true'
+    property 'mixin.env.refMapRemappingFile', file('build/createSrgToMcp/output.srg').absolutePath
+}
+
+// Forge reads mixin configs via the MixinConfigs manifest attribute, not mods.toml.
+jar {
+    manifest {
+        attributes([
+                "MixinConfigs": "${mod_id}.mixins.json"
+        ])
+    }
+}
+
+def verifyRefmap = tasks.register("verifyRefmap") {
+    dependsOn 'reobfJar'
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file jarFile
+    outputs.upToDateWhen { true }
+    doLast {
+        def refmapName = "${mod_id}.refmap.json"
+        def entryBytes = null
+        new java.util.zip.ZipFile(jarFile.get().asFile).withCloseable { zip ->
+            def entry = zip.getEntry(refmapName)
+            if (entry != null) entryBytes = zip.getInputStream(entry).bytes
+        }
+        if (entryBytes == null) {
+            throw new GradleException("verifyRefmap: ${refmapName} missing from ${jarFile.get().asFile} - " +
+                    "mixins won't apply on a real launch. Try './gradlew clean build'.")
+        }
+        def text = new String(entryBytes, "UTF-8")
+        if (!text.contains("isCurrentlyGlowing")) {
+            throw new GradleException("verifyRefmap: ${refmapName} in ${jarFile.get().asFile} exists but " +
+                    "doesn't map EntityMixin's injectors - it looks empty or stale.")
+        }
+    }
+}
+tasks.named('build').configure { dependsOn verifyRefmap }
+tasks.named('check').configure { dependsOn verifyRefmap }
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}
+
+// FG 6.0.54 workaround: the mojmap rename step overwrites the mapped forge jar after our AT
+// pass, dropping the access widenings. Re-run the AT tool over that jar so they stick.
+configurations {
+    accessTransformerTool
+}
+
+dependencies {
+    accessTransformerTool 'net.minecraftforge:accesstransformers:8.2.14:fatjar'
+}
+
+def reapplyAtOnMappedForgeJar = {
+    def atFile = file('src/main/resources/META-INF/accesstransformer.cfg')
+    def mappedJar = file("build/fg_cache/net/minecraftforge/forge/${minecraft_version}-${forge_version}_mapped_official_${minecraft_version}/forge-${minecraft_version}-${forge_version}_mapped_official_${minecraft_version}.jar")
+    if (!mappedJar.exists()) {
+        logger.lifecycle("reapplyAtOnMappedForgeJar: source jar missing, skipping")
+        return
+    }
+    def tmp = file("build/reapplyAtOnMappedForgeJar.tmp.jar")
+    tmp.parentFile.mkdirs()
+    project.javaexec {
+        classpath = configurations.accessTransformerTool
+        mainClass = 'net.minecraftforge.accesstransformer.TransformerProcessor'
+        args = ['--inJar', mappedJar.absolutePath,
+                '--outJar', tmp.absolutePath,
+                '--atFile', atFile.absolutePath]
+    }
+    // atomic replace so the compiler never sees a half-written jar
+    java.nio.file.Files.move(tmp.toPath(), mappedJar.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    logger.lifecycle("reapplyAtOnMappedForgeJar: re-applied ${atFile} to ${mappedJar}")
+}
+
+// doFirst not dependsOn: the mapped jar only exists after compileJava's classpath resolves,
+// so a dependsOn task runs too early on a clean build and this fix never lands.
+tasks.named('compileJava').configure { doFirst(reapplyAtOnMappedForgeJar) }

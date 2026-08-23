@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 100,
+  "experience": 1.5,
+  "ingredient": {
+    "item": "wyrmroost:red_geode_ore"
+  },
+  "result": "wyrmroost:red_geode"
+}

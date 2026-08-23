@@ -1,0 +1,10 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": "#wyrmroost:canari_wyvern_can_spawn",
+  "spawners": {
+    "type": "wyrmroost:canari_wyvern",
+    "maxCount": 5,
+    "minCount": 2,
+    "weight": 35
+  }
+}
